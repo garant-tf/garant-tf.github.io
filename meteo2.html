@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Погода</title>
+<style>
+  :root{
+    --bg:#0e1116;
+    --bg2:#161b22;
+    --bg3:#1c2430;
+    --border:#2a3340;
+    --text:#e6edf3;
+    --text2:#9aa7b4;
+    --accent:#4da3ff;
+    --accent2:#2b6cb0;
+    --row-label-w:82px;  /* ширина первой колонки (названия параметров) */
+    --cell-w:40px;       /* ширина одного столбца с данными */
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    font-size:15px;
+    line-height:1.35;
+    padding:10px;
+    max-width:900px;
+    margin:0 auto;
+    -webkit-tap-highlight-color:transparent;
+  }
+  h2{font-size:15px;margin:0 0 8px;color:var(--text2);font-weight:600;text-transform:uppercase;letter-spacing:.5px;}
+
+  /* ---------- Верхний блок ---------- */
+  .top{
+    background:var(--bg2);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:12px;
+    margin-bottom:10px;
+    position:relative;
+  }
+  .search-wrap{position:relative;}
+  .search-wrap input{
+    width:100%;
+    background:var(--bg3);
+    border:1px solid var(--border);
+    border-radius:8px;
+    color:var(--text);
+    font-size:16px;
+    padding:10px 12px;
+    outline:none;
+  }
+  .search-wrap input:focus{border-color:var(--accent);}
+  .suggestions{
+    position:absolute;
+    left:0;right:0;top:100%;
+    margin-top:4px;
+    background:var(--bg3);
+    border:1px solid var(--border);
+    border-radius:8px;
+    max-height:240px;
+    overflow-y:auto;
+    z-index:50;
+    display:none;
+  }
+  .suggestions.show{display:block;}
+  .suggestions div{
+    padding:10px 12px;
+    cursor:pointer;
+    border-bottom:1px solid var(--border);
+    font-size:14px;
+  }
+  .suggestions div:last-child{border-bottom:none;}
+  .suggestions div:hover,.suggestions div.active{background:var(--accent2);}
+  .suggestions .sub{color:var(--text2);font-size:12px;}
+
+  .top-info .place{font-size:16px;font-weight:600;}
+  .top-info .dt{color:var(--text2);font-size:14px;}
+  .top-info .sun{color:var(--text2);font-size:14px;display:flex;flex-wrap:wrap;gap:4px 14px;}
+  .top-info .sun b{color:var(--text);font-weight:500;}
+
+  /* ---------- Текущая погода ---------- */
+  .current{
+    background:var(--bg2);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:12px;
+    margin-bottom:10px;
+  }
+  .cur-main{display:flex;align-items:center;gap:14px;flex-wrap:wrap;}
+  .cur-temp{font-size:44px;font-weight:700;line-height:1;}
+  .cur-feels{color:var(--text2);font-size:14px;}
+  .cur-cond{display:flex;align-items:center;gap:6px;font-size:16px;}
+  .cur-cond .emoji{font-size:30px;}
+  .cur-grid{
+    margin-top:12px;
+    display:grid;
+    grid-template-columns:1fr 1fr; /* 2 колонки. Для 1-й: 1fr, для 3-х: 1fr 1fr 1fr */
+    gap:8px 12px;
+    font-size:14px;
+  }
+  .cur-grid .item{background:var(--bg3);border-radius:8px;padding:8px 10px;}
+  .cur-grid .lbl{color:var(--text2);font-size:12px;}
+  .cur-grid .val{font-size:15px;font-weight:500;}
+
+  /* ---------- Прогноз ---------- */
+  .forecast{
+    background:var(--bg2);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:12px;
+    margin-bottom:10px;
+  }
+  .tabs{display:flex;gap:6px;margin-bottom:10px;}
+  .tabs button{
+    flex:1;
+    background:var(--bg3);
+    color:var(--text2);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:9px 6px;
+    font-size:14px;
+    cursor:pointer;
+    font-weight:500;
+  }
+  .tabs button.active{background:var(--accent2);color:#fff;border-color:var(--accent2);}
+
+  .table-scroll{
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
+    border-radius:8px;
+    border:1px solid var(--border);
+  }
+  table.fc{
+    border-collapse:separate;
+    border-spacing:0;
+    font-size:13px;
+    min-width:100%;
+  }
+  table.fc th,table.fc td{
+    padding:6px 4px;
+    text-align:center;
+    border-bottom:1px solid var(--border);
+    border-right:1px solid var(--border);
+  }
+  table.fc td{
+    white-space: nowrap;
+  }
+  table.fc tr:last-child td{border-bottom:none;}
+  table.fc th:last-child,table.fc td:last-child{border-right:none;}
+  table.fc thead th{
+    background:var(--bg3);
+    color:var(--text2);
+    font-weight:500;
+    font-size:12px;
+    position:sticky;
+    top:0;
+    z-index:2;
+    white-space: normal;
+    line-height: 1.2;
+    min-width: var(--cell-w); /* добавлено, чтобы заголовок не распирал */
+    max-width: var(--cell-w); /* добавлено */
+  }
+  table.fc tbody th{
+    position:sticky;
+    left:0;
+    background:var(--bg2);
+    z-index:1;
+    text-align:left;
+    padding-left:8px;
+    padding-right:8px;
+    font-weight:500;
+    color:var(--text2);
+    font-size:12px;
+    min-width:var(--row-label-w);
+    max-width:var(--row-label-w);
+    white-space:normal;
+    border-right:1px solid var(--border);
+  }
+  table.fc thead th:first-child{
+    position:sticky;
+    left:0;
+    z-index:3;
+    background:var(--bg3);
+  }
+  table.fc tbody td{background:var(--bg2);min-width:var(--cell-w);}
+  table.fc td.cell-emoji{font-size:20px;}
+  table.fc td.cell-val{font-variant-numeric:tabular-nums;}
+
+  /* Строка с графиком */
+  .chart-row th{ border-bottom:none !important; background:var(--bg2); vertical-align:bottom; padding-bottom:2px;}
+  .chart-row td{ padding:0 !important; border-right:none !important; }
+  .chart-row td div{ width:100%; height:100%; overflow:hidden;}
+
+  /* ---------- Чекбоксы ---------- */
+  .checks{
+    margin-top:12px;
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:8px;
+  }
+  .checks label{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    background:var(--bg3);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:8px 10px;
+    font-size:13px;
+    cursor:pointer;
+    user-select:none;
+  }
+  .checks input{accent-color:var(--accent);width:18px;height:18px;flex-shrink:0;}
+  @media(min-width:600px){
+    .checks{grid-template-columns:1fr 1fr 1fr 1fr;}
+	.cur-grid{grid-template-columns:1fr 1fr 1fr 1fr;}
+  }
+
+  .status{
+    color:var(--text2);
+    font-size:13px;
+    padding:12px 0;
+    text-align:center;
+  }
+  
+    table.fc td.cell-wind {
+    min-width: var(--cell-w);
+    width: var(--cell-w);
+    line-height: 1.1;
+    padding: 4px 2px;
+  }
+  .error{color:#ff6b6b;}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="search-wrap">
+    <input id="cityInput" type="text" placeholder="Поиск города…" autocomplete="off">
+    <div id="suggestions" class="suggestions"></div>
+  </div>
+  <div class="top-info">
+    <div class="place" id="placeName">Загрузка…</div>
+    <div class="dt" id="dateTime"></div>
+    <div class="sun" id="sunInfo"></div>
+  </div>
+</div>
+
+<div class="current">
+  <h2>Сейчас</h2>
+  <div class="cur-main">
+    <div class="cur-temp" id="curTemp">—</div>
+    <div>
+      <div class="cur-feels" id="curFeels">Ощущается: —</div>
+      <div class="cur-cond"><span class="emoji" id="curEmoji"></span><span id="curCond">—</span></div>
+    </div>
+  </div>
+  <div class="cur-grid" id="curGrid"></div>
+</div>
+
+<div class="forecast">
+  <h2>Прогноз</h2>
+  <div class="tabs">
+    <button data-tab="day" class="active">Сутки</button>
+    <button data-tab="4days">4 дня</button>
+    <button data-tab="16days">16 дней</button>
+  </div>
+  <div class="table-scroll">
+    <div id="tableContainer"><div class="status">Загрузка данных…</div></div>
+  </div>
+
+  <div class="checks" id="checks">
+    <label><input type="checkbox" data-chk="wind" checked> Ветер (порывы)</label>
+    <label><input type="checkbox" data-chk="precip" checked> Осадки (мм)</label>
+    <label><input type="checkbox" data-chk="pressure"> Давление (мм рт.ст.)</label>
+    <label><input type="checkbox" data-chk="humidity"> Влажность (%)</label>
+    <label><input type="checkbox" data-chk="snow"> Снежный покров (см)</label>
+    <label><input type="checkbox" data-chk="uv"> УФ-индекс</label>
+    <label><input type="checkbox" data-chk="visibility"> Видимость (м)</label>
+    <label><input type="checkbox" data-chk="cloud"> Облачность (%)</label>
+    <label><input type="checkbox" data-chk="dew"> Точка росы (°C)</label>
+    <label><input type="checkbox" data-chk="pprob"> Вероятность осадков (%)</label>
+  </div>
+  
+</div>
+
+<script>
+"use strict";
+
+const DEFAULT_CITY = { name:"Тверь", latitude:56.8587, longitude:35.9006, admin1:"Тверская область", country:"Россия" };
+
+const WMO = {
+  0:["☀️","Ясно"], 1:["🌤️","Преимущественно ясно"], 2:["⛅","Переменная облачность"], 3:["☁️","Пасмурно"],
+  45:["🌫️","Туман"], 48:["🌫️","Изморозь, туман"], 51:["🌦️","Слабая морось"], 53:["🌦️","Морось"], 55:["🌧️","Сильная морось"],
+  56:["🌧️","Слабая ледяная морось"], 57:["🌧️","Ледяная морось"], 61:["🌦️","Слабый дождь"], 63:["🌧️","Дождь"], 65:["🌧️","Сильный дождь"],
+  66:["🌧️","Слабый ледяной дождь"], 67:["🌧️","Ледяной дождь"], 71:["🌨️","Слабый снег"], 73:["🌨️","Снег"], 75:["❄️","Сильный снег"],
+  77:["❄️","Снежные зёрна"], 80:["🌦️","Слабые ливни"], 81:["🌧️","Ливни"], 82:["⛈️","Сильные ливни"], 85:["🌨️","Слабый снегопад"],
+  86:["❄️","Сильный снегопад"], 95:["⛈️","Гроза"], 96:["⛈️","Гроза с градом"], 99:["⛈️","Сильная гроза с градом"]
+};
+function wmo(code){ return WMO[code] || ["❔","—"]; }
+function fmt(v,d=0){ return v==null||isNaN(v) ? "—" : v.toFixed(d); }
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function hpaToMmHg(v){ return v==null ? null : v*0.75006; }
+
+const DIRS = ["С","СВ","В","ЮВ","Ю","ЮЗ","З","СЗ"];
+function dirName(deg){ return deg==null ? "—" : DIRS[Math.round(((deg%360)+360)%360/45)%8]; }
+function windArrow(deg){
+  if(deg==null) return "—";
+  const rot = (deg+180)%360;
+  return `<svg width="12" height="12" viewBox="0 0 14 14" style="vertical-align:middle;display:inline-block;transform:rotate(${rot}deg)">
+    <path d="M7 1 L11 8 L7 6.5 L3 8 Z" fill="#4da3ff"/></svg>`;
+}
+
+const state = {
+  city: DEFAULT_CITY,
+  data: null,
+  tab: "day",
+  // --- Для включения/отключения отображения показателей по умолчанию в checks изменяются эти настройки (true — включено, false — выключено) ---
+  // --- Для визуального отображения включенного чекбоса, нужно выше, в <div class="checks" id="checks"> ---
+  // ---  в <label><input type="checkbox" data-chk=...>  добавить в конец checked, чтобы получилось например: ---
+  // ---  <label><input type="checkbox" data-chk="wind" checked> Ветер (порывы)</label> ---
+  checks: { wind:true, precip:true, pressure:false, humidity:false, snow:false, uv:false, visibility:false, cloud:false, dew:false, pprob:false }
+};
+
+function updateClock(){
+  const el = document.getElementById("dateTime");
+  if(!state.data){ el.textContent = ""; return; }
+  const tz = state.data.timezone || "Europe/Moscow";
+  const now = new Date();
+  const fmtDate = new Intl.DateTimeFormat("ru-RU",{timeZone:tz,weekday:"short",day:"numeric",month:"long",year:"numeric"}).format(now);
+  const fmtTime = new Intl.DateTimeFormat("ru-RU",{timeZone:tz,hour:"2-digit",minute:"2-digit"}).format(now);
+  el.textContent = `${fmtDate} · ${fmtTime}`;
+}
+
+async function loadWeather(city){
+  state.city = city;
+  document.getElementById("tableContainer").innerHTML = '<div class="status">Загрузка данных…</div>';
+  document.getElementById("placeName").textContent = city.name;
+  try{
+    const params = new URLSearchParams({
+      latitude: city.latitude,
+      longitude: city.longitude,
+      timezone: "auto",
+      current: "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure,cloud_cover",
+      hourly: [
+        "temperature_2m","apparent_temperature","weather_code",
+        "wind_speed_10m","wind_gusts_10m","wind_direction_10m",
+        "precipitation","rain","showers","snowfall","snow_depth",
+        "surface_pressure","relative_humidity_2m",
+        "uv_index","visibility","cloud_cover","dew_point_2m","precipitation_probability"
+      ].join(","),
+      daily: [
+        "weather_code","temperature_2m_max","temperature_2m_min","apparent_temperature_max",
+        "sunrise","sunset","daylight_duration",
+        "precipitation_sum","rain_sum","snowfall_sum",
+        "wind_speed_10m_max","wind_gusts_10m_max","wind_direction_10m_dominant",
+        "surface_pressure_mean","relative_humidity_2m_mean",
+        "uv_index_max","cloud_cover_mean","precipitation_probability_max"
+      ].join(","),
+      forecast_days: 16
+    });
+    const res = await fetch("https://api.open-meteo.com/v1/forecast?"+params.toString());
+    if(!res.ok) throw new Error("HTTP "+res.status);
+    state.data = await res.json();
+    document.getElementById("placeName").textContent =
+      city.name + (city.admin1 ? ", "+city.admin1 : "") + (city.country ? ", "+city.country : "");
+    renderAll();
+    updateClock();
+  }catch(e){
+    document.getElementById("tableContainer").innerHTML = '<div class="status error">Ошибка загрузки: '+esc(e.message)+'</div>';
+  }
+}
+
+function renderCurrent(){
+  const d = state.data;
+  if(!d || !d.current) return;
+  const c = d.current;
+  const [emoji,txt] = wmo(c.weather_code);
+  document.getElementById("curTemp").textContent = Math.round(c.temperature_2m)+"°C";
+  document.getElementById("curFeels").textContent = "Ощущается: "+Math.round(c.apparent_temperature)+"°C";
+  document.getElementById("curEmoji").textContent = emoji;
+  document.getElementById("curCond").textContent = txt;
+  // --- Иконка ветра для блока Сейчас ---
+  // --- оригинал ---  const windIcon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4da3ff" stroke-width="2" stroke-linecap="round" style="vertical-align:middle; margin-right:4px;"><path d="M4 8h10a3 3 0 1 0-3-3v0"/><path d="M4 12h14a3 3 0 1 1-3 3v0"/><path d="M4 16h7a3 3 0 1 1-3 3v0"/></svg>`;
+  const windIcon = `<svg width="22" height="16" viewBox="0 0 34 24" fill="none" stroke="#4da3ff" stroke-width="2" stroke-linecap="round" style="vertical-align:middle; margin-right:4px;"><path d="M4 8h20a3 3 0 1 0-3-3v0"/><path d="M4 12h24a3 3 0 1 1-3 3v0"/><path d="M4 16h17a3 3 0 1 1-3 3v0"/></svg>`;
+
+  const windTxt = `${fmt(c.wind_speed_10m,1)} м/с (${windIcon}${fmt(c.wind_gusts_10m,1)}) ${windArrow(c.wind_direction_10m)}`;
+  const press = c.surface_pressure!=null ? fmt(hpaToMmHg(c.surface_pressure),0)+" мм рт.ст." : "—";
+  const hum = c.relative_humidity_2m!=null ? c.relative_humidity_2m+"%" : "—";
+  const cloud = c.cloud_cover!=null ? c.cloud_cover+"%" : "—";
+
+  document.getElementById("curGrid").innerHTML = `
+    <div class="item"><div class="lbl">Ветер</div><div class="val">${windTxt}</div></div>
+    <div class="item"><div class="lbl">Давление</div><div class="val">${press}</div></div>
+    <div class="item"><div class="lbl">Влажность</div><div class="val">${hum}</div></div>
+    <div class="item"><div class="lbl">Облачность</div><div class="val">${cloud}</div></div>
+  `;
+}
+
+function localDateISO(tz){
+  return new Intl.DateTimeFormat("en-CA",{timeZone:tz||"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+}
+
+function currentLocalHourISO(tz){
+  const parts = new Intl.DateTimeFormat("en-CA",{
+    timeZone: tz||"Europe/Moscow", year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",hour12:false
+  }).formatToParts(new Date());
+  const get = t => parts.find(p=>p.type===t)?.value;
+  let hh = get("hour"); if(hh==="24") hh="00";
+  return `${get("year")}-${get("month")}-${get("day")}T${hh}:00`;
+}
+
+function renderSun(){
+  const d = state.data;
+  if(!d || !d.daily) return;
+  const today = localDateISO(d.timezone);
+  let idx = (d.daily.time||[]).indexOf(today);
+  if(idx<0) idx = 0;
+  const sr = d.daily.sunrise?.[idx];
+  const ss = d.daily.sunset?.[idx];
+  const dl = d.daily.daylight_duration?.[idx];
+  const fmtT = s => s ? s.slice(11,16) : "—";
+  let dlTxt = "—";
+  if(dl!=null){ const h=Math.floor(dl/3600), m=Math.round((dl%3600)/60); dlTxt = `${h} ч ${m} мин`; }
+  document.getElementById("sunInfo").innerHTML = `🌅 Восход <b>${fmtT(sr)}</b> &nbsp; 🌇 Закат <b>${fmtT(ss)}</b> &nbsp; ☀️ Долгота дня <b>${dlTxt}</b>`;
+}
+
+/* ================== SVG-графики на всю ширину ================== */
+// Функция возвращает единый SVG, который растягивается на весь столбец данных
+
+function generateChartSVG(values, type="line", color="#ff8a65") {
+  const n = values.length;
+  if (n === 0) return "";
+  
+  const colW = 100; // виртуальная ширина одной колонки
+  const w = n * colW;
+  const padY = 4;
+  
+  const valid = values.filter(v => v != null && !isNaN(v));
+  if (valid.length === 0) return "";
+  
+  let min = Math.min(...valid);
+  let max = Math.max(...valid);
+  if (min === max) { min -= 1; max += 1; }
+  
+  const spread = max - min;
+  // Динамическая высота: базовая 32px + 1.5px за каждую единицу разброса, максимум 80px
+  const h = Math.min(80, 32 + Math.max(0, spread) * 1.5);
+  
+  // Центр колонки по X
+  const getX = (i) => i * colW + colW / 2;
+  // Позиция по Y
+  const getY = (v) => padY + (h - padY * 2) * (1 - (v - min) / (max - min));
+  
+  if (type === "bar") {
+    let rects = "";
+    const maxVal = Math.max(...valid.map(v => Math.abs(v)));
+    values.forEach((v, i) => {
+      if (v == null || isNaN(v) || maxVal === 0) return;
+      const bh = Math.max(1, (h - padY * 2) * (Math.abs(v) / maxVal));
+      const y = h - padY - bh;
+      // Ширина столбика 60% от ширины колонки, центрируем
+      rects += `<rect x="${(getX(i) - colW * 0.3).toFixed(1)}" y="${y.toFixed(1)}" width="${colW * 0.6}" height="${bh.toFixed(1)}" rx="1" fill="${color}"/>`;
+    });
+    return `<svg width="100%" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="display:block;">${rects}</svg>`;
+  } else {
+    let path = "";
+    let dots = "";
+    let started = false;
+    
+    values.forEach((v, i) => {
+      if (v == null || isNaN(v)) { started = false; return; }
+      const x = getX(i);
+      const y = getY(v);
+      path += (started ? " L" : "M") + x + " " + y;
+      started = true;
+      dots += `<circle cx="${x}" cy="${y}" r="3" fill="${color}"/>`;
+    });
+    
+    return `<svg width="100%" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="display:block;">
+      <path d="${path}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      ${dots}
+    </svg>`;
+  }
+}
+
+/* ================== Построение таблиц ================== */
+
+function getHourlyWindow(totalHours, stepHours) {
+  const h = state.data.hourly;
+  if (!h || !h.time) return null;
+  
+  const nowISO = currentLocalHourISO(state.data.timezone);
+  let idx = h.time.findIndex(t => t >= nowISO);
+  if (idx < 0) idx = 0;
+  
+  const count = Math.floor(totalHours / stepHours) + 1;
+  const idxs = [];
+  for (let i = 0; i < count; i++) {
+    const ni = idx + i * stepHours;
+    if (ni < h.time.length) idxs.push(ni);
+  }
+  return idxs;
+}
+
+function buildTable(headers, idxs, mode, src) {
+  const c = state.checks;
+  const rows = [];
+
+  // Явления
+  rows.push({ label: "Явления", type: "emoji", values: idxs.map(i => src.weather_code?.[i]) });
+  
+  // Температура
+  if (mode === "hourly") {
+    rows.push({ label: "Темп., °C", chart: "line", color: "#ff8a65", values: idxs.map(i => src.temperature_2m?.[i]), fmt: v => fmt(v, 0) });
+  } else {
+    rows.push({ label: "Тмакс, °C", chart: "line", color: "#ff8a65", values: idxs.map(i => src.temperature_2m_max?.[i]), fmt: v => fmt(v, 0) });
+    rows.push({ label: "Тмин, °C", chart: "line", color: "#4da3ff", values: idxs.map(i => src.temperature_2m_min?.[i]), fmt: v => fmt(v, 0) });
+  }
+
+  if (c.wind) {
+    let windVals = [], gustVals = [], dirVals = [];
+    if (mode === "hourly") {
+      windVals = idxs.map(i => src.wind_speed_10m?.[i]);
+      gustVals = idxs.map(i => src.wind_gusts_10m?.[i]);
+      dirVals = idxs.map(i => src.wind_direction_10m?.[i]);
+    } else {
+      windVals = idxs.map(i => src.wind_speed_10m_max?.[i]);
+      gustVals = idxs.map(i => src.wind_gusts_10m_max?.[i]);
+      dirVals = idxs.map(i => src.wind_direction_10m_dominant?.[i]);
+    }
+    
+    // Объединяем в строку: стрелка направление <br> (порыв)
+    const combinedVals = windVals.map((w, i) => {
+      const g = gustVals[i];
+      const d = dirVals[i];
+      const wStr = fmt(w, 1);
+      const gStr = g != null ? `(${fmt(g, 1)})` : "";
+      const arrow = windArrow(d);
+      return `${arrow}${wStr}<br>${gStr}`;
+    });
+
+    rows.push({
+      label: "Ветер, м/с",
+      type: "html",
+      values: combinedVals
+    });
+  }
+
+  if (c.precip) {
+    rows.push({ label: "Осадки, мм", chart: "bar", color: "#4da3ff", values: idxs.map(i => (mode === "hourly" ? src.precipitation : src.precipitation_sum)?.[i]), fmt: v => fmt(v, 1) });
+  }
+
+  if (c.pressure) {
+    rows.push({ label: "Давл., мм", chart: "line", color: "#ba68c8", values: idxs.map(i => hpaToMmHg(mode === "hourly" ? src.surface_pressure?.[i] : src.surface_pressure_mean?.[i])), fmt: v => fmt(v, 0) });
+  }
+
+  if (c.humidity) {
+    rows.push({ label: "Влажн., %", chart: "line", color: "#4dd0e1", values: idxs.map(i => (mode === "hourly" ? src.relative_humidity_2m : src.relative_humidity_2m_mean)?.[i]), fmt: v => fmt(v, 0) });
+  }
+
+  if (c.snow) {
+    let snowVals = [];
+    if (mode === "hourly") {
+      snowVals = idxs.map(i => {
+        const v = src.snow_depth?.[i];
+        return v != null ? v * 100 : null;
+      });
+    } else {
+      // Для вкладки 16 дней берем глубину снега из почасовых данных на 12:00
+      const h = state.data.hourly;
+      snowVals = idxs.map(i => {
+        const dateStr = src.time[i]; // "YYYY-MM-DD"
+        const targetTime = `${dateStr}T12:00`;
+        const hourIdx = h.time.indexOf(targetTime);
+        const v = hourIdx >= 0 ? h.snow_depth?.[hourIdx] : null;
+        return v != null ? v * 100 : null;
+      });
+    }
+    rows.push({ label: "Снег, см", chart: "bar", color: "#e0e0e0", values: snowVals, fmt: v => fmt(v, 0) });
+  }
+
+  if (c.uv) {
+    rows.push({ label: "УФ", chart: "line", color: "#ffca28", values: idxs.map(i => (mode === "hourly" ? src.uv_index : src.uv_index_max)?.[i]), fmt: v => fmt(v, 1) });
+  }
+
+  if (c.visibility) {
+    let visVals = [];
+    if (mode === "hourly") {
+      visVals = idxs.map(i => src.visibility?.[i]);
+    } else {
+      const h = state.data.hourly;
+      visVals = idxs.map(i => {
+        const hourIdx = h.time.indexOf(`${src.time[i]}T12:00`);
+        return hourIdx >= 0 ? h.visibility?.[hourIdx] : null;
+      });
+    }
+    rows.push({ label: "Видим., м", chart: "line", color: "#90a4ae", values: visVals, fmt: v => fmt(v, 0) });
+  }
+
+  if (c.cloud) {
+    rows.push({ label: "Облачн., %", chart: "line", color: "#b0bec5", values: idxs.map(i => (mode === "hourly" ? src.cloud_cover : src.cloud_cover_mean)?.[i]), fmt: v => fmt(v, 0) });
+  }
+
+  if (c.dew) {
+    let dewVals = [];
+    if (mode === "hourly") {
+      dewVals = idxs.map(i => src.dew_point_2m?.[i]);
+    } else {
+      const h = state.data.hourly;
+      dewVals = idxs.map(i => {
+        const hourIdx = h.time.indexOf(`${src.time[i]}T12:00`);
+        return hourIdx >= 0 ? h.dew_point_2m?.[hourIdx] : null;
+      });
+    }
+    rows.push({ label: "Т.росы, °C", chart: "line", color: "#80cbc4", values: dewVals, fmt: v => fmt(v, 0) });
+  }
+
+  if (c.pprob) {
+    rows.push({ label: "Вер.ос., %", chart: "line", color: "#7986cb", values: idxs.map(i => (mode === "hourly" ? src.precipitation_probability : src.precipitation_probability_max)?.[i]), fmt: v => fmt(v, 0) });
+  }
+
+  // Собираем HTML
+  let html = '<table class="fc"><thead><tr><th>Параметр</th>';
+  headers.forEach(h => html += `<th>${h}</th>`);
+  html += '</tr></thead><tbody>';
+
+  rows.forEach(row => {
+    // 1. Строка с графиком (сквозная)
+    if (row.chart) {
+      const chartSVG = generateChartSVG(row.values, row.chart, row.color);
+      html += `<tr class="chart-row">`;
+      html += `<th>${esc(row.label)}</th>`; // пустой заголовок слева
+      html += `<td colspan="${headers.length}" style="padding: 0;">`;
+      html += chartSVG;
+      html += `</td></tr>`;
+    }
+
+    // 2. Строка со значениями
+    html += `<tr><th>${row.chart ? "" : esc(row.label)}</th>`;
+    
+	if (row.type === "emoji") {
+	  row.values.forEach(v => html += `<td class="cell-emoji" title="${esc(wmo(v)[1])}">${wmo(v)[0]}</td>`);
+	} else if (row.type === "winddir") {
+	  row.values.forEach(v => html += `<td class="cell-val">${windArrow(v)} ${dirName(v)}</td>`);
+    } else if (row.type === "html") {
+      row.values.forEach(v => {
+        // Если это строка ветра, добавляем класс cell-wind
+        const cls = row.label === "Ветер" ? "cell-val cell-wind" : "cell-val";
+        html += `<td class="${cls}">${v}</td>`;
+      });
+    } else {
+      row.values.forEach(v => html += `<td class="cell-val">${row.fmt ? row.fmt(v) : v}</td>`);
+    }
+    html += '</tr>';
+  });
+
+  html += '</tbody></table>';
+  return html;
+}
+
+function buildDayTable() {
+  const idxs = getHourlyWindow(24, 2);
+  if (!idxs) return '<div class="status">Нет данных</div>';
+  const h = state.data.hourly;
+  const headers = idxs.map(i => h.time[i].slice(11, 16));
+  return buildTable(headers, idxs, "hourly", h);
+}
+
+function build4DaysTable() {
+  const idxs = getHourlyWindow(96, 6); // 96 часов (4 дня) с шагом 6 часов
+  if (!idxs) return '<div class="status">Нет данных</div>';
+  const h = state.data.hourly;
+  const headers = idxs.map(i => {
+    const t = h.time[i];
+    const datePart = t.slice(8,10) + "." + t.slice(5,7);
+    return `${datePart}<br>${t.slice(11, 16)}`;
+  });
+  return buildTable(headers, idxs, "hourly", h);
+}
+
+function build16DaysTable() {
+  const d = state.data.daily;
+  if (!d || !d.time) return '<div class="status">Нет данных</div>';
+  const idxs = d.time.map((_, i) => i);
+  const headers = d.time.map(t => t.slice(8,10) + "." + t.slice(5,7));
+  return buildTable(headers, idxs, "daily", d);
+}
+
+function renderTable() {
+  if (!state.data) return;
+  const cont = document.getElementById("tableContainer");
+  let html = "";
+  if (state.tab === "day") html = buildDayTable();
+  else if (state.tab === "4days") html = build4DaysTable();
+  else html = build16DaysTable();
+  cont.innerHTML = html;
+}
+
+function renderAll() {
+  renderCurrent();
+  renderSun();
+  renderTable();
+}
+
+/* ================== Поиск города ================== */
+let searchTimer = null;
+let searchAbort = null;
+const input = document.getElementById("cityInput");
+const sugg = document.getElementById("suggestions");
+
+input.addEventListener("input", () => {
+  const q = input.value.trim();
+  if (searchTimer) clearTimeout(searchTimer);
+  if (q.length < 2) { sugg.classList.remove("show"); sugg.innerHTML = ""; return; }
+  searchTimer = setTimeout(() => doSearch(q), 350);
+});
+
+async function doSearch(q) {
+  try {
+    if (searchAbort) searchAbort.abort();
+    searchAbort = new AbortController();
+    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=ru&format=json`;
+    const res = await fetch(url, { signal: searchAbort.signal });
+    if (!res.ok) return;
+    const data = await res.json();
+    const list = data.results || [];
+    if (!list.length) { sugg.classList.remove("show"); return; }
+    sugg.innerHTML = list.map((r, i) => {
+      const sub = [r.admin1, r.country].filter(Boolean).join(", ");
+      return `<div data-i="${i}"><div>${esc(r.name)}</div><div class="sub">${esc(sub)}</div></div>`;
+    }).join("");
+    sugg.classList.add("show");
+    sugg.querySelectorAll("div[data-i]").forEach(el => {
+      el.addEventListener("click", () => {
+        const r = list[+el.dataset.i];
+        input.value = r.name;
+        sugg.classList.remove("show");
+        loadWeather({ name: r.name, latitude: r.latitude, longitude: r.longitude, admin1: r.admin1, country: r.country });
+      });
+    });
+  } catch (e) {
+    if (e.name !== "AbortError") console.error(e);
+  }
+}
+
+document.addEventListener("click", e => {
+  if (!e.target.closest(".search-wrap")) sugg.classList.remove("show");
+});
+
+document.querySelectorAll(".tabs button").forEach(b => {
+  b.addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    state.tab = b.dataset.tab;
+    renderTable();
+  });
+});
+
+document.querySelectorAll("#checks input[type=checkbox]").forEach(cb => {
+  cb.addEventListener("change", () => {
+    state.checks[cb.dataset.chk] = cb.checked;
+    renderTable();
+  });
+});
+
+updateClock();
+setInterval(updateClock, 60 * 1000);
+loadWeather(DEFAULT_CITY);
+</script>
+</body>
+</html>
